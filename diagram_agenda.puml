@@ -1,0 +1,49 @@
+@startuml DiagramKelas
+abstract class Kegiatan {
+  +mata_kuliah : str
+  {abstract} +ringkasan() : str
+}
+class JadwalKuliah {
+  +hari : str
+  +mulai : time
+  +akhir : time
+  +ruang : str
+  +bentrok(lain) : bool
+  +ringkasan() : str
+}
+class Tugas {
+  +judul : str
+  +tenggat : date
+  -__selesai : bool
+  +tandai_selesai()
+  +status() : str
+  +ringkasan() : str
+}
+class Agenda {
+  +jadwal : list
+  +tugas : list
+  +tambah_jadwal(baru)
+  +tambah_tugas(baru)
+}
+Kegiatan <|-- JadwalKuliah
+Kegiatan <|-- Tugas
+Agenda "1" -- "0..*" JadwalKuliah
+Agenda "1" -- "0..*" Tugas
+@enduml
+
+@startuml DiagramUseCase
+left to right direction
+actor "Mahasiswa baru" as M
+rectangle "Agenda Maba" {
+  usecase "Tambah jadwal" as A
+  usecase "Lihat jadwal" as B
+  usecase "Tambah tugas" as C
+  usecase "Lihat tugas" as D
+  usecase "Tandai tugas selesai" as E
+}
+M -- A
+M -- B
+M -- C
+M -- D
+M -- E
+@enduml
