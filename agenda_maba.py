@@ -1,8 +1,52 @@
 """Agenda kuliah dan tugas untuk satu mahasiswa. Jalankan: python agenda_maba.py"""
+import json
+import os
 from abc import ABC, abstractmethod
-from datetime import date, datetime
+from datetime import date, datetime, time
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 HARI = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
+BERKAS_AGENDA = Path(__file__).resolve().parent / "data_agenda" / "agenda.json"
+
+
+class KesalahanData(Exception):
+    """Agenda tidak dapat dibaca atau disimpan dengan aman."""
+
+
+def baca_berkas(lokasi):
+    try:
+        return lokasi.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def tulis_berkas(lokasi, sebelumnya, isi):
+    # Kunci dilepas oleh sistem operasi ketika berkas ditutup, termasuk saat program berhenti.
+    lokasi.parent.mkdir(parents=True, exist_ok=True)
+    with lokasi.with_suffix(".lock").open("a+b") as kunci:
+        if os.name == "nt":
+            import msvcrt
+            kunci.seek(0)
+            msvcrt.locking(kunci.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(kunci, fcntl.LOCK_EX)
+
+        if baca_berkas(lokasi) != sebelumnya:
+            raise KesalahanData("Data berubah di luar aplikasi. Buka ulang agenda sebelum mencoba lagi.")
+
+        # Ganti berkas lama hanya setelah seluruh data baru selesai ditulis.
+        sementara = NamedTemporaryFile(dir=lokasi.parent, delete=False)
+        try:
+            with sementara:
+                sementara.write(isi)
+                sementara.flush()
+                os.fsync(sementara.fileno())
+            os.replace(sementara.name, lokasi)
+        except OSError:
+            Path(sementara.name).unlink(missing_ok=True)
+            raise
 
 
 class Kegiatan(ABC):
@@ -68,17 +112,81 @@ class Agenda:
     def __init__(self):
         self.jadwal = []
         self.tugas = []
+        self._lokasi = None
+        self._isi_terakhir = None
+
+    @classmethod
+    def buka(cls, lokasi=BERKAS_AGENDA):
+        agenda = cls()
+        lokasi = Path(lokasi)
+        try:
+            isi = baca_berkas(lokasi)
+            if isi is not None:
+                data = json.loads(isi)
+                if not isinstance(data["jadwal"], list) or not isinstance(data["tugas"], list):
+                    raise ValueError("Format daftar tidak valid.")
+                for j in data["jadwal"]:
+                    agenda.tambah_jadwal(JadwalKuliah(
+                        j["mata_kuliah"], j["hari"], time.fromisoformat(j["mulai"]),
+                        time.fromisoformat(j["akhir"]), j["ruang"]
+                    ))
+                for t in data["tugas"]:
+                    tugas = Tugas(t["mata_kuliah"], t["judul"], date.fromisoformat(t["tenggat"]))
+                    if not isinstance(t["selesai"], bool):
+                        raise ValueError("Status tugas tidak valid.")
+                    if t["selesai"]:
+                        tugas.tandai_selesai()
+                    agenda.tambah_tugas(tugas)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as masalah:
+            raise KesalahanData(f"Gagal membaca agenda di {lokasi}. Periksa berkas tersebut.\n{masalah}") from masalah
+
+        # Aktifkan penyimpanan setelah seluruh data berhasil dimuat.
+        agenda._lokasi = lokasi
+        agenda._isi_terakhir = isi
+        return agenda
+
+    def _simpan(self, jadwal, tugas, selesai=None):
+        if self._lokasi is None:
+            return
+        data = {
+            "jadwal": [
+                {"mata_kuliah": j.mata_kuliah, "hari": j.hari, "mulai": j.mulai.isoformat(),
+                 "akhir": j.akhir.isoformat(), "ruang": j.ruang}
+                for j in jadwal
+            ],
+            "tugas": [
+                {"mata_kuliah": t.mata_kuliah, "judul": t.judul, "tenggat": t.tenggat.isoformat(),
+                 "selesai": t is selesai or t.status() == "Selesai"}
+                for t in tugas
+            ],
+        }
+        isi = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        try:
+            tulis_berkas(self._lokasi, self._isi_terakhir, isi)
+        except OSError as masalah:
+            raise KesalahanData(f"Gagal menyimpan agenda. Periksa akses ke {self._lokasi}.\n{masalah}") from masalah
+        self._isi_terakhir = isi
 
     def tambah_jadwal(self, baru):
         for lama in self.jadwal:
             if baru.bentrok(lama):
                 raise ValueError(f"Bentrok dengan {lama.ringkasan()}")
-        self.jadwal.append(baru)
-        self.jadwal.sort(key=lambda j: (HARI.index(j.hari), j.mulai))
+        jadwal = sorted([*self.jadwal, baru], key=lambda j: (HARI.index(j.hari), j.mulai))
+        self._simpan(jadwal, self.tugas)
+        self.jadwal[:] = jadwal
 
     def tambah_tugas(self, baru):
-        self.tugas.append(baru)
-        self.tugas.sort(key=lambda t: t.tenggat)
+        tugas = sorted([*self.tugas, baru], key=lambda t: t.tenggat)
+        self._simpan(self.jadwal, tugas)
+        self.tugas[:] = tugas
+
+    def selesaikan(self, tugas):
+        if tugas not in self.tugas:
+            raise ValueError("Tugas tidak ada dalam agenda.")
+        if tugas.status() == "Selesai":
+            raise ValueError("Tugas sudah selesai.")
+        self._simpan(self.jadwal, self.tugas, selesai=tugas)
+        tugas.tandai_selesai()
 
 
 def tampilkan(daftar):
@@ -97,9 +205,13 @@ def baca_waktu(label, format_waktu):
 
 
 def main():
-    agenda = Agenda()
+    try:
+        agenda = Agenda.buka()
+    except KesalahanData as masalah:
+        print(masalah)
+        return
     print("AGENDA MAHASISWA BARU")
-    print("Data tersimpan selama program terbuka.")
+    print(f"Data tersimpan otomatis di {BERKAS_AGENDA}")
     while True:
         print("\n1 Tambah jadwal  |  2 Lihat jadwal  |  3 Tambah tugas")
         print("4 Lihat tugas    |  5 Tandai selesai |  0 Keluar")
@@ -131,11 +243,11 @@ def main():
                     teks = input("Nomor tugas pada daftar: ").strip()
                     if not teks.isdecimal() or not 1 <= int(teks) <= len(agenda.tugas):
                         raise ValueError("Pilih nomor tugas yang ada di daftar.")
-                    agenda.tugas[int(teks) - 1].tandai_selesai()
+                    agenda.selesaikan(agenda.tugas[int(teks) - 1])
                     print("Tugas ditandai selesai.")
             else:
                 print("Pilih nomor menu yang tersedia.")
-        except ValueError as masalah:
+        except (ValueError, KesalahanData) as masalah:
             print(masalah)
 
 

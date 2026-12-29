@@ -5,7 +5,7 @@ import tkinter as tk
 from datetime import date, datetime
 from tkinter import messagebox, ttk
 
-from agenda_maba import Agenda, HARI, JadwalKuliah, Tugas
+from agenda_maba import Agenda, HARI, JadwalKuliah, KesalahanData, Tugas
 
 
 BULAN = ("", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -265,6 +265,9 @@ class Formulir(tk.Toplevel):
                 baru = Tugas(self.mk.get(), self.judul.get(), self.kalender.pilihan)
                 app.agenda.tambah_tugas(baru)
                 app.status.set("Aktif")
+        except KesalahanData as masalah:
+            messagebox.showerror("Gagal menyimpan", str(masalah), parent=self)
+            return
         except ValueError as kesalahan:
             self.pesan.configure(text=str(kesalahan)[:120])
             self.update_idletasks()
@@ -438,6 +441,7 @@ class Panel(tk.Frame):
 
 class AgendaMaba(tk.Tk):
     def __init__(self):
+        agenda = Agenda.buka()
         super().__init__()
         self.title("Agenda Maba")
         self.configure(bg=LATAR)
@@ -445,7 +449,7 @@ class AgendaMaba(tk.Tk):
         tinggi = min(760, self.winfo_screenheight() - 95)
         self.geometry(f"{lebar}x{tinggi}")
         self.minsize(890, 590)
-        self.agenda = Agenda()
+        self.agenda = agenda
         self.tanggal = date.today()
         self.hari = tk.StringVar(value="Semua")
         self.status = tk.StringVar(value="Semua")
@@ -459,7 +463,7 @@ class AgendaMaba(tk.Tk):
         kepala.pack(fill="x")
         logo(kepala).pack(side="left")
         label(kepala, "Agenda Maba", 21, tebal=True).pack(side="left", padx=11)
-        label(kepala, "Data tersimpan selama aplikasi terbuka", 13, REDUP).pack(side="right")
+        label(kepala, "Tersimpan otomatis di perangkat ini", 13, REDUP).pack(side="right")
         label(kepala, "ⓘ", 16, HIJAU).pack(side="right", padx=7)
         tk.Frame(self, height=1, bg=GARIS).pack(fill="x")
         self.spanduk = tk.Canvas(self, height=140, bg="#105955", highlightthickness=0)
@@ -475,7 +479,6 @@ class AgendaMaba(tk.Tk):
             panel.grid(row=0, column=i, sticky="nsew", padx=(0, 10) if jadwal else (10, 0))
             self.panel[jadwal] = panel
         self.bind("<MouseWheel>", self.roda)
-        self.protocol("WM_DELETE_WINDOW", self.tutup)
         self.perbarui()
         self.after(30000, self.cek_tanggal)
 
@@ -515,15 +518,18 @@ class AgendaMaba(tk.Tk):
 
     def selesaikan(self, tugas):
         if messagebox.askyesno("Tandai selesai", f'Tandai “{tugas.judul}” sebagai selesai?', parent=self):
-            tugas.tandai_selesai()
-            self.perbarui()
-
-    def tutup(self):
-        if self.agenda.jadwal or self.agenda.tugas:
-            if not messagebox.askyesno("Tutup Agenda Maba", "Data sesi ini akan hilang. Tutup aplikasi?", parent=self):
+            try:
+                self.agenda.selesaikan(tugas)
+            except (KesalahanData, ValueError) as masalah:
+                messagebox.showerror("Gagal menandai tugas", str(masalah), parent=self)
                 return
-        self.destroy()
+            self.perbarui()
 
 
 if __name__ == "__main__":
-    AgendaMaba().mainloop()
+    try:
+        aplikasi = AgendaMaba()
+    except KesalahanData as masalah:
+        messagebox.showerror("Gagal membuka agenda", str(masalah))
+    else:
+        aplikasi.mainloop()

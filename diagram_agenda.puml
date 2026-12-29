@@ -22,8 +22,10 @@ class Tugas {
 class Agenda {
   +jadwal : list
   +tugas : list
+  {static} +buka(lokasi) : Agenda
   +tambah_jadwal(baru)
   +tambah_tugas(baru)
+  +selesaikan(tugas)
 }
 Kegiatan <|-- JadwalKuliah
 Kegiatan <|-- Tugas

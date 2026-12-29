@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Jadwal dan tugas pribadi Agenda Maba
+/data_agenda/
