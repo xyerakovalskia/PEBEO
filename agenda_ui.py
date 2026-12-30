@@ -2,10 +2,10 @@
 
 import calendar
 import tkinter as tk
-from datetime import date, datetime
+from datetime import date
 from tkinter import messagebox, ttk
 
-from agenda_maba import Agenda, HARI, JadwalKuliah, KesalahanData, Tugas
+from agenda_maba import Agenda, HARI, JadwalKuliah, KesalahanData, Tugas, parse_jam
 
 
 BULAN = ("", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -246,10 +246,10 @@ class Formulir(tk.Toplevel):
     @staticmethod
     def baca_jam(kolom):
         try:
-            return datetime.strptime(kolom.get().strip(), "%H:%M").time()
+            return parse_jam(kolom.get())
         except ValueError:
             kolom.focus_set()
-            raise ValueError("Gunakan jam 00:00 sampai 23:59, misalnya 08:30.") from None
+            raise
 
     def simpan(self):
         app = self.aplikasi

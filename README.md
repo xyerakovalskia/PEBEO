@@ -42,6 +42,8 @@ python agenda_maba.py
 | `5` | Tandai tugas selesai. Periksa nomor tugas sebelum menekan Enter karena perubahan langsung tersimpan tanpa konfirmasi tambahan. |
 | `0` | Keluar dari aplikasi. |
 
+Kedua versi menggunakan jam lokal 24 jam dengan dua digit untuk jam dan menit. Ketik `08:05` untuk pukul delapan lewat lima menit. Aplikasi menolak `8:5`, `08.05`, dan `24:00`. Rentang yang diterima adalah `00:00` hingga `23:59`.
+
 ## Contoh uji bentrok jadwal
 
 Masukkan jadwal berikut secara berurutan pada hari Rabu. Jika aplikasi menolak jadwal kedua, ubah jam mulainya di formulir yang sama.
@@ -61,6 +63,7 @@ Kedua versi menggunakan berkas **`data_agenda/agenda.json`** di dalam folder pro
 - **Mencadangkan data** — Salin `agenda.json` ke lokasi lain. Git mengabaikan folder `data_agenda/`, jadi mengunduh ulang repositori tidak akan memulihkan agenda pribadi.
 - **Memulihkan data** — Tutup kedua versi aplikasi. Simpan salinan data saat ini jika masih diperlukan, lalu letakkan berkas cadangan di `data_agenda/agenda.json` dan buka kembali aplikasi.
 - **Jika muncul pesan “Data berubah di luar aplikasi”** — Buka ulang agenda agar aplikasi membaca data terbaru, lalu ulangi perubahan yang belum tersimpan. Ini mencegah satu jendela menimpa perubahan dari jendela lain.
+- **Jika berkas berisi zona waktu** — Aplikasi menolak membuka jadwal dengan penanda seperti `Z` atau `+07:00` dan membiarkan berkas asli tetap utuh. Buat salinan cadangan sebelum memperbaiki jam. Pastikan nilai `mulai` dan `akhir` sesuai waktu lokal kampus, misalnya `08:05:00`. Aplikasi menulis detik secara otomatis saat menyimpan data.
 
 ## Struktur proyek
 
@@ -68,8 +71,13 @@ Kedua versi menggunakan berkas **`data_agenda/agenda.json`** di dalam folder pro
 | --- | --- |
 | [`agenda_maba.py`](agenda_maba.py) | Kelas inti, validasi jadwal, penyimpanan JSON, dan menu terminal. |
 | [`agenda_ui.py`](agenda_ui.py) | Antarmuka Tkinter dengan jendela utama, panel daftar, formulir, dan kalender. |
+| [`test_agenda.py`](test_agenda.py) | Uji otomatis untuk format jam dan pembacaan berkas jadwal. |
 | [`diagram_agenda.puml`](diagram_agenda.puml) | Diagram kelas dan diagram *use case* dalam format PlantUML. |
 | [`.gitignore`](.gitignore) | Aturan Git untuk mengabaikan data agenda pribadi dan berkas sementara Python. |
+
+## Pengujian otomatis
+
+Jalankan `python -m unittest -v test_agenda` dari folder proyek. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
 
 ## Penerapan konsep PBO
 

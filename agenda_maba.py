@@ -14,6 +14,18 @@ class KesalahanData(Exception):
     """Agenda tidak dapat dibaca atau disimpan dengan aman."""
 
 
+def parse_jam(teks):
+    """Baca jam lokal dalam format HH:MM yang sama di desktop dan terminal."""
+    teks = teks.strip()
+    try:
+        jam = time.fromisoformat(teks)
+    except ValueError:
+        jam = None
+    if jam is None or jam.tzinfo is not None or jam.isoformat(timespec="minutes") != teks:
+        raise ValueError("Gunakan format HH:MM dari 00:00 sampai 23:59, misalnya 08:05.")
+    return jam
+
+
 def baca_berkas(lokasi):
     try:
         return lokasi.read_bytes()
@@ -65,6 +77,8 @@ class JadwalKuliah(Kegiatan):
         super().__init__(mata_kuliah)
         if hari not in HARI:
             raise ValueError("Gunakan nama hari, misalnya Senin.")
+        if mulai.tzinfo is not None or akhir.tzinfo is not None:
+            raise ValueError("Jam kuliah harus berupa waktu lokal tanpa zona waktu, misalnya 08:05.")
         if mulai >= akhir:
             raise ValueError("Jam selesai harus sesudah jam mulai.")
         if not ruang.strip():
@@ -196,12 +210,12 @@ def tampilkan(daftar):
         print(f"{nomor}. {item.ringkasan()}")
 
 
-def baca_waktu(label, format_waktu):
-    teks = input(label).strip()
+def baca_tenggat():
+    teks = input("Tenggat (YYYY-MM-DD): ").strip()
     try:
-        return datetime.strptime(teks, format_waktu)
+        return datetime.strptime(teks, "%Y-%m-%d").date()
     except ValueError:
-        raise ValueError("Periksa format dan nilai tanggal atau jam.") from None
+        raise ValueError("Periksa tanggal tenggat dan gunakan format YYYY-MM-DD.") from None
 
 
 def main():
@@ -222,8 +236,8 @@ def main():
             elif pilihan == "1":
                 mk = input("Mata kuliah: ")
                 hari = input("Hari: ").strip().capitalize()
-                mulai = baca_waktu("Jam mulai (HH:MM): ", "%H:%M").time()
-                akhir = baca_waktu("Jam selesai (HH:MM): ", "%H:%M").time()
+                mulai = parse_jam(input("Jam mulai (HH:MM): "))
+                akhir = parse_jam(input("Jam selesai (HH:MM): "))
                 ruang = input("Ruang: ")
                 agenda.tambah_jadwal(JadwalKuliah(mk, hari, mulai, akhir, ruang))
                 print("Jadwal tersimpan.")
@@ -232,7 +246,7 @@ def main():
             elif pilihan == "3":
                 mk = input("Mata kuliah: ")
                 judul = input("Judul tugas: ")
-                tenggat = baca_waktu("Tenggat (YYYY-MM-DD): ", "%Y-%m-%d").date()
+                tenggat = baca_tenggat()
                 agenda.tambah_tugas(Tugas(mk, judul, tenggat))
                 print("Tugas tersimpan.")
             elif pilihan == "4":
