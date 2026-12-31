@@ -1,0 +1,42 @@
+{% macro icon(name, size=19) -%}
+<svg class="ico" width="{{ size }}" height="{{ size }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+<main class="access">
+  <div class="access-panel">
+    <section class="campus">
+      <div class="brand"><img src="/static/brand.svg" width="42" height="42" alt="">Agenda Maba</div>
+      <p>Jadwal kuliah dan tugas<br><span>dalam satu agenda.</span></p>
+    </section>
+    <section class="access-form">
+      <h1>Selamat datang!</h1>
+      <p id="intro">Masuk untuk melihat jadwal dan tugasmu.</p>
+      <form id="auth" method="post">
+        <div id="nickname" hidden>
+          <label for="nama">Nama panggilan</label>
+          <div class="field">{{ icon("user-round") }}
+            <input id="nama" name="nama" maxlength="45" autocomplete="nickname" placeholder="Nama kamu" disabled>
+          </div>
+        </div>
+        <label for="username">Username</label>
+        <div class="field">{{ icon("user-round") }}
+          <input id="username" name="pengguna" required autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" placeholder="Masukkan username">
+        </div>
+        <label for="password">Password</label>
+        <div class="field">{{ icon("lock-keyhole") }}
+          <input id="password" name="sandi" required type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Masukkan password">
+          <button type="button" class="round" aria-label="Tampilkan password">{{ icon("eye") }}</button>
+        </div>
+        <div id="repeat" hidden>
+          <label for="confirm">Konfirmasi password</label>
+          <div class="field">{{ icon("lock-keyhole") }}
+            <input id="confirm" name="ulang" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="Ulangi password" disabled>
+            <button type="button" class="round" aria-label="Tampilkan konfirmasi password">{{ icon("eye") }}</button>
+          </div>
+        </div>
+        <p role="alert" class="error" hidden></p>
+        <button type="submit" class="primary full"><span>Masuk</span>{{ icon("arrow-right") }}</button>
+        <div class="switch"><span>Belum punya akun?</span> <button type="button" id="switch" class="textlink">Buat akun</button></div>
+      </form>
+    </section>
+  </div>
+</main>

@@ -24,6 +24,10 @@ function toast(msg){
 async function api(route,body={},method='POST'){
   const r=await fetch('/api/'+route,{method,headers:{'Content-Type':'application/json','X-Agenda':'1'},body:JSON.stringify(body)})
   const a=await r.json().catch(()=>({error:'Server belum siap. Coba muat ulang halaman.'}))
+  if(r.status===401) {
+    location.replace('/')
+    throw Error('Silakan masuk kembali.')
+  }
   if(!r.ok)throw Error(a.error||'Permintaan gagal. Coba lagi.')
   return a
 }
@@ -31,8 +35,8 @@ function header(){
   const theme=document.documentElement.dataset.theme
   $('#nav').innerHTML=Object.entries(views).map(([k,[i,s]])=>`<a href="#${k}" ${page===k?'aria-current="page"':''}>${icon(i)}${s}</a>`).join('')
   $('#account').innerHTML=ib('theme',theme==='dark'?'sun':'moon',theme==='dark'?'Mode terang':'Mode gelap')+
-    '<span class="divider"></span>'+(!data.pengguna?button('masuk','Masuk','login'):'')+
-    button('profile',`<img class="avatar" src="/static/avatar.svg" alt=""><span class="uname">${data.pengguna?esc(data.nama.split(' ')[0]):"Demo"}</span>${icon('chevron-down',15)}`,'profile','Menu akun')
+    '<span class="divider"></span>'+
+    button('profile',`<img class="avatar" src="/static/avatar.svg" alt=""><span class="uname">${esc(data.nama.split(' ')[0])}</span>${icon('chevron-down',15)}`,'profile','Menu akun')
 }
 function classes(s){
   return data.jadwal.filter(j=>j.hari===data.hari[weekday(s)]).sort((a,b)=>a.mulai.localeCompare(b.mulai))
@@ -145,8 +149,7 @@ function render(){
   if(!data)return
   page=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):'beranda'
   header()
-  main.innerHTML=({beranda:home,jadwal:schedule,tugas:taskPage,kalender:calendar})[page]()+
-    (!data.pengguna?`<aside>Mode demo <span>Gunakan akun pribadi untuk menyimpan agendamu.</span>${button('daftar','Buat akun pribadi '+icon('arrow-right',15),'textlink')}</aside>`:'')
+  main.innerHTML=({beranda:home,jadwal:schedule,tugas:taskPage,kalender:calendar})[page]()
   document.title=views[page][1]+' · Agenda Maba'
 }
 
@@ -166,18 +169,6 @@ function popupAt(btn,html){
 }
 const formError='<p role="alert" class="error" hidden></p>'
 const controls=(text,kind='primary')=>`${formError}<div class="buttons">${button('close','Batal','secondary')}<button class="${kind}" type="submit">${text}</button></div>`
-function auth(create){
-  const title=create?'Buat akun':'Masuk'
-  modal(title,`<p>${create?'Agendamu mulai kosong. Data contoh tetap di mode demo.':'Masuk untuk membuka agenda pribadimu.'}</p>
-    <form data-route="${create?'daftar':'masuk'}">
-      ${create?'<label>Nama panggilan<input name="nama" required maxlength="45" autocomplete="nickname" placeholder="Nama kamu"></label>':''}
-      <label>Username<input name="pengguna" required autocomplete="username" maxlength="32" minlength="3" placeholder="Contoh: raka23" autocapitalize="none"></label>
-      <label>Password<div class="password"><input type="password" name="sandi" required autocomplete="${create?'new':'current'}-password" minlength="8" maxlength="128" placeholder="Minimal 8 karakter">${ib('show','eye','Tampilkan password')}</div></label>
-      ${create?'<label>Konfirmasi password<input type="password" name="ulang" required autocomplete="new-password" placeholder="Ulangi password"></label>':''}
-      ${formError}<button type="submit" class="primary full">${title}</button>
-      <div class="switch">${create?'Sudah punya akun?':'Belum punya akun?'} ${button(create?'masuk':'daftar',create?'Masuk':'Buat akun','textlink')}</div>
-    </form>`)
-}
 function editor(k,id){
   const x=data[k].find(r=>r.id===id)||{},j=k==='jadwal',d=page==='jadwal'&&dayFilter!=='semua'?dayFilter:data.hari[weekday(selected)]
   const subjects=[...new Set([...data.jadwal,...data.tugas].map(r=>r.mk))]
@@ -202,7 +193,7 @@ function bringIntoView(k,body){
   }else if(k==='tugas'){
     if(page==='kalender')selected=body.tenggat
     if(page==='tugas'){filter='semua';query=''}
-  }else{selected=today;filter='aktif';dayFilter='semua';query=''}
+  }
   month=first(selected)
 }
 dialog.addEventListener('submit',async e=>{
@@ -213,14 +204,11 @@ dialog.addEventListener('submit',async e=>{
   try{
     working=btn.disabled=true
     err.hidden=true
-    if(route==='daftar'&&body.sandi!==body.ulang)throw Error('Konfirmasi password belum sama.')
     data=await api(route+(id?'/'+id:''),body,remove?'DELETE':id?'PUT':'POST')
     if(!remove)bringIntoView(route,body)
-    const login=route==='daftar'||route==='masuk'
-    if(login)location.hash='beranda'
     dialog.close()
     render()
-    toast(login?(route==='masuk'?'Berhasil masuk':'Akun berhasil dibuat'):remove?'Agenda dihapus':id?'Perubahan tersimpan':route==='tugas'?'Tugas tersimpan':'Jadwal tersimpan')
+    toast(remove?'Agenda dihapus':id?'Perubahan tersimpan':route==='tugas'?'Tugas tersimpan':'Jadwal tersimpan')
   }catch(ex){err.hidden=false;err.textContent=ex.message}
   finally{working=btn.disabled=false}
 })
@@ -234,25 +222,14 @@ async function action(act,btn){
       header();break
     }
     case 'profile':
-      popupAt(btn,`<div class="who"><strong>${esc(data.nama)}</strong><small>${data.pengguna?'@'+esc(data.pengguna):'Mode demo'}</small></div>`+
-        (data.pengguna?button('keluar',icon('log-out')+'Keluar','bad'):button('masuk',icon('log-in')+'Masuk')+button('daftar',icon('user-round-plus')+'Buat akun')))
+      popupAt(btn,`<div class="who"><strong>${esc(data.nama)}</strong><small>@${esc(data.pengguna)}</small></div>`+
+        button('keluar',icon('log-out')+'Keluar','bad'))
       break
-    case 'masuk':case 'daftar':auth(cmd==='daftar');break
     case 'keluar':
       await api('keluar')
-      data=null
-      location.hash='beranda'
-      await boot()
-      auth(false)
+      localStorage.setItem('agenda-session',String(Date.now()))
+      location.replace('/')
       break
-    case 'show':{
-      const p=btn.previousElementSibling
-      p.type=p.type==='text'?'password':'text'
-      btn.title=p.type==='text'?'Sembunyikan password':'Tampilkan password'
-      btn.setAttribute('aria-label',btn.title)
-      btn.innerHTML=icon(p.type==='text'?'eye-off':'eye')
-      break
-    }
     case 'close':dialog.close();break
     case 'add':editor('jadwal');break
     case 'edit':case 'new':editor(k,id);break
@@ -313,6 +290,10 @@ window.addEventListener('scroll',()=>{
 })
 dialog.addEventListener('cancel',e=>{if(working)e.preventDefault()})
 document.documentElement.dataset.theme=localStorage.getItem('agenda-theme')||'light'
+window.addEventListener('storage',e=>{
+  if(e.key==='agenda-session') location.replace('/')
+})
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 async function boot(){
   try{data=await api('agenda');render()}
   catch{main.innerHTML='<section class="card"><h2>Agenda belum bisa dimuat.</h2><p>Periksa apakah server berjalan, lalu <a href="/">muat ulang</a>.</p></section>'}

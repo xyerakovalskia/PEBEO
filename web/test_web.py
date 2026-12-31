@@ -72,17 +72,38 @@ class UjiAgendaWeb(unittest.TestCase):
         self.api(f"tugas/{nomor}",{"selesai":False},method="PUT")
         self.assertEqual(self.api(f"tugas/{nomor}",method="DELETE")["tugas"],[])
 
-    def test_demo_terpisah(self):
-        demo = self.api("agenda")
-        self.assertTrue(demo["jadwal"])
-        self.assertFalse(self.api("daftar",self.user)["tugas"])
+    def test_halaman_masuk_dan_keluar(self):
+        halaman = self.client.get("/").get_data(as_text=True)
+        self.assertIn('id="auth"', halaman)
+        self.assertIn("Buat akun", halaman)
+        self.assertNotIn('id="nav"', halaman)
+        self.api("agenda", code=401)
+        with sqlite3.connect(self.root / "agenda.sqlite3") as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM akun").fetchone()[0], 0)
+        db.close()
+        self.api("daftar", self.user)
+        self.assertIn('id="nav"', self.client.get("/").get_data(as_text=True))
         self.api("keluar")
-        self.assertEqual(self.api("agenda")["tugas"],demo["tugas"])
-        self.client = self.app.test_client()
-        self.assertNotEqual(self.api("agenda")["tugas"],demo["tugas"])
+        self.assertIn('id="auth"', self.client.get("/").get_data(as_text=True))
+        self.api("agenda", code=401)
+        self.api("tugas", self.tugas, 401)
+
+    def test_sesi_tamu_lama_ditolak(self):
+        with sqlite3.connect(self.root / "agenda.sqlite3") as db:
+            uid = db.execute("INSERT INTO akun(nama) VALUES ('Tamu lama')").lastrowid
+        db.close()
+        with self.client.session_transaction() as sesi:
+            sesi["uid"] = sesi["demo"] = uid
+        self.api("agenda", code=401)
+        with self.client.session_transaction() as sesi:
+            self.assertFalse(sesi)
+        self.assertIn('id="auth"', self.client.get("/").get_data(as_text=True))
 
     def test_permintaan_tanpa_sesi(self):
+        self.api("agenda", code=401)
         self.api("jadwal",self.jadwal,401)
+        self.api("tugas/1", {"selesai":True}, 401, "PUT")
+        self.api("jadwal/1", None, 401, "DELETE")
         self.assertEqual(self.client.post("/api/agenda",json={}).status_code,403)
 
 

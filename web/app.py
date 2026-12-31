@@ -4,7 +4,7 @@ import re
 import sys
 import secrets
 import sqlite3
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request, session
@@ -33,22 +33,6 @@ CREATE INDEX IF NOT EXISTS idx_tugas ON tugas(pemilik,tenggat);
 """
 
 
-def contoh(db, uid, hari_ini):
-    hari = hari_ini.weekday()
-    pbo = "Pemrograman Berorientasi Objek"
-    data = [(0,pbo,"08:00","09:40","A-201"), (0,"Basis Data","10:00","11:40","Lab Komputer 2"),
-            (0,"Jaringan Komputer","13:00","14:40","B-302"), (1,"Kalkulus","09:00","10:40","A-104"),
-            (1,"Bahasa Inggris","13:00","14:40","C-210"), (4,"Sistem Operasi","08:00","09:40","Lab Komputer 1"),
-            (5,"Interaksi Manusia dan Komputer","10:00","11:40","B-203"), (6,"Struktur Data","08:00","09:40","Lab Komputer 3")]
-    db.executemany("INSERT INTO jadwal(pemilik,mk,hari,mulai,akhir,ruang) VALUES (?,?,?,?,?,?)",
-                   [(uid,mk,HARI[(hari+i)%7],a,b,r) for i,mk,a,b,r in data])
-    tugas = [("Laporan proyek kelompok",pbo,0,0),("Latihan integral","Kalkulus",1,0),
-             ("Diagram relasi entitas","Basis Data",3,0),("Simulasi topologi jaringan","Jaringan Komputer",5,0),
-             ("Rangkuman proses dan thread","Sistem Operasi",-1,1),("Desain halaman masuk","Interaksi Manusia dan Komputer",0,1)]
-    db.executemany("INSERT INTO tugas(pemilik,judul,mk,tenggat,selesai) VALUES (?,?,?,?,?)",
-                   [(uid,j,mk,(hari_ini+timedelta(days=i)).isoformat(),s) for j,mk,i,s in tugas])
-
-
 def create_app(folder=None):
     root = Path(folder) if folder else Path(__file__).resolve().parent / "instance"
     root.mkdir(exist_ok=True, parents=True)
@@ -74,9 +58,17 @@ def create_app(folder=None):
                 return jsonify(error="Permintaan tidak valid."), 403
             if not isinstance(request.get_json(silent=True), dict):
                 return jsonify(error="Data tidak valid."), 400
-            g.db = sqlite3.connect(path, timeout=5)
-            g.db.row_factory = sqlite3.Row
-            g.db.execute("PRAGMA foreign_keys=ON")
+        elif request.path != "/":
+            return
+        g.db = sqlite3.connect(path, timeout=5)
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys=ON")
+        g.user = current()
+        if not g.user:
+            if session:
+                session.clear()
+            if request.endpoint in ("buka", "edit"):
+                return jsonify(error="Silakan masuk untuk mengakses agenda."), 401
 
     @app.teardown_request
     def close(error):
@@ -90,7 +82,7 @@ def create_app(folder=None):
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.path.startswith("/api/"):
+        if request.path == "/" or request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -104,40 +96,31 @@ def create_app(folder=None):
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", user=g.user)
 
     def current():
-        return g.db.execute("SELECT id,nama,pengguna FROM akun WHERE id=?", (session.get("uid"),)).fetchone()
+        # Sesi lama tanpa akun terdaftar tidak boleh mengakses agenda.
+        if "uid" not in session:
+            return None
+        return g.db.execute(
+            "SELECT id,nama,pengguna FROM akun WHERE id=? AND pengguna IS NOT NULL AND sandi IS NOT NULL",
+            (session["uid"],)
+        ).fetchone()
 
     def hasil():
-        u = current()
+        u = g.user
         agenda = AgendaWeb(g.db, u["id"])
         return jsonify(nama=u["nama"], pengguna=u["pengguna"], hari=HARI,
                        jadwal=agenda.daftar("jadwal"), tugas=agenda.daftar("tugas"))
 
     @app.post("/api/agenda")
     def buka():
-        if not current():
-            # Setiap profil browser mendapat ruang contoh terpisah.
-            guest = g.db.execute("SELECT id FROM akun WHERE id=? AND pengguna IS NULL",
-                                 (session.get("demo"),)).fetchone()
-            with g.db:
-                if guest:
-                    uid = guest["id"]
-                else:
-                    uid = g.db.execute("INSERT INTO akun(nama) VALUES ('Raka')").lastrowid
-                    contoh(g.db, uid, date.today())
-            session.clear()
-            session.permanent = True
-            session["uid"] = session["demo"] = uid
         return hasil()
 
     @app.post("/api/<any(daftar,masuk,keluar):aksi>")
     def akun(aksi):
-        demo = session.get("demo")
         if aksi == "keluar":
             session.clear()
-            session["demo"] = demo
             return jsonify(ok=True)
         data = request.json
         nama, user, sandi = (data.get(k, "") for k in ("nama","pengguna","sandi"))
@@ -165,18 +148,15 @@ def create_app(folder=None):
                 raise ValueError("Nama pengguna atau kata sandi salah.")
             uid = u["id"]
         session.clear()
-        session["demo"] = demo
         session["uid"] = uid
+        g.user = current()
         return hasil()
 
     @app.post("/api/<any(jadwal,tugas):jenis>")
     @app.route("/api/<any(jadwal,tugas):jenis>/<int:nomor>", methods=["PUT","DELETE"])
     def edit(jenis, nomor=None):
-        user = current()
-        if not user:
-            return jsonify(error="Sesi berakhir. Muat ulang untuk masuk lagi."), 401
         with g.db:
-            AgendaWeb(g.db, user["id"]).ubah(jenis, nomor, None if request.method=="DELETE" else request.json)
+            AgendaWeb(g.db, g.user["id"]).ubah(jenis, nomor, None if request.method=="DELETE" else request.json)
         return hasil()
 
     return app

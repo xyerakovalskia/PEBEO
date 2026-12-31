@@ -21,7 +21,7 @@ Jika folder proyek sudah terbuka di VS Code, pilih **Terminal → New Terminal**
 
 ### Versi web
 
-![Dasbor web Agenda Maba dengan data contoh](web/pratinjau.png)
+![Halaman masuk Agenda Maba dengan pilihan untuk membuat akun](web/pratinjau.png)
 
 Pasang Flask sekali, lalu jalankan server lokal.
 
@@ -30,14 +30,16 @@ python -m pip install -r web/requirements.txt
 python web/app.py
 ```
 
-Buka [Agenda Maba di browser](http://127.0.0.1:5050). Halaman awal menampilkan **mode demo**. Pilih **Masuk → Buat akun**, isi nama panggilan, username, password minimal 8 karakter dan konfirmasi password. Setelah mendaftar, pengguna langsung masuk ke agenda pribadi yang kosong. Gunakan username dan password yang sama untuk masuk lagi.
+Buka [Agenda Maba di browser](http://127.0.0.1:5050). Jika belum masuk, isi username dan password lalu pilih **Masuk**. Pengguna baru bisa memilih **Buat akun** di bawah formulir. Isi nama panggilan, username, password minimal 8 karakter dan konfirmasi password. Setelah pendaftaran berhasil, aplikasi membuka agenda pribadi yang masih kosong.
 
 - **Beranda** menampilkan jadwal per hari, tugas aktif terdekat, dan progres penyelesaian tugas.
 - **Jadwal** menampilkan kelas setiap minggu dan menolak jam bentrok. Pilih menu tiga titik untuk mengedit atau menghapus kelas.
 - **Tugas** menyediakan pencarian, filter status, dan kotak centang untuk menyelesaikan atau membuka kembali tugas.
 - **Kalender** menampilkan kelas dan tenggat pada tanggal yang dipilih. Ikon bulan atau matahari mengganti tema tampilan.
 
-Setiap akun mempunyai jadwal dan tugas sendiri. Data demo tetap terpisah. Gunakan menu profil untuk keluar. Server hanya menerima koneksi dari komputer yang menjalankannya. Tekan **Ctrl+C** di terminal untuk menghentikannya. Untuk membuka kembali web, jalankan `python web/app.py`.
+Setiap akun mempunyai jadwal dan tugas sendiri. Selama sesi aktif, membuka ulang web akan menampilkan agenda. Untuk kembali ke halaman login, klik foto profil di kanan atas lalu pilih **Keluar**. Jadwal dan tugas tetap tersimpan.
+
+Server hanya menerima koneksi dari komputer yang menjalankannya. Tekan **Ctrl+C** di terminal untuk menghentikannya. Untuk membuka kembali web, jalankan `python web/app.py`.
 
 ### Versi desktop
 
@@ -107,7 +109,7 @@ Kedua versi ini menggunakan berkas **`data_agenda/agenda.json`** di dalam folder
 
 ## Pengujian otomatis
 
-Jalankan `python -m unittest -v test_agenda` untuk lima tes program awal. Setelah memasang Flask, jalankan `python -m unittest discover -v` untuk menjalankan semua tes termasuk enam tes web. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
+Jalankan `python -m unittest -v test_agenda` untuk lima tes program awal. Setelah memasang Flask, jalankan `python -m unittest discover -v` untuk menjalankan semua tes termasuk tujuh tes web. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
 
 ## Penerapan konsep PBO
 
