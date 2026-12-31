@@ -8,7 +8,7 @@ Proyek ini dikembangkan oleh kelompok **Bantai Semester Depan** untuk mata kulia
 
 ## Cara menjalankan
 
-Gunakan Python 3 dengan Tkinter untuk tampilan desktop. Aplikasi hanya menggunakan pustaka standar Python dan telah diuji di Windows dengan Python 3.14.7.
+Pilih versi web, desktop, atau terminal. Proyek ini telah diuji di Windows dengan Python 3.14.7. Desktop memakai Tkinter, sedangkan versi web memakai Flask dan SQLite.
 
 Jika belum memiliki salinan proyek, jalankan perintah berikut di terminal dengan Git terpasang.
 
@@ -17,7 +17,27 @@ git clone https://github.com/xyerakovalskia/PEBEO.git
 cd PEBEO
 ```
 
-Jika folder proyek sudah terbuka di VS Code, pilih **Terminal → New Terminal** dan langsung jalankan salah satu versi di bawah ini. Pastikan kedua berkas Python berada dalam folder yang sama.
+Jika folder proyek sudah terbuka di VS Code, pilih **Terminal → New Terminal**. Jalankan perintah dari folder utama yang memuat `agenda_maba.py` dan subfolder `web/`.
+
+### Versi web
+
+![Dasbor web Agenda Maba dengan data contoh](web/pratinjau.png)
+
+Pasang Flask sekali, lalu jalankan server lokal.
+
+```bash
+python -m pip install -r web/requirements.txt
+python web/app.py
+```
+
+Buka [Agenda Maba di browser](http://127.0.0.1:5050). Halaman awal menampilkan **mode demo**. Pilih **Masuk → Buat akun**, isi nama panggilan, username, password minimal 8 karakter dan konfirmasi password. Setelah mendaftar, pengguna langsung masuk ke agenda pribadi yang kosong. Gunakan username dan password yang sama untuk masuk lagi.
+
+- **Beranda** menampilkan jadwal per hari, tugas aktif terdekat, dan progres penyelesaian tugas.
+- **Jadwal** menampilkan kelas setiap minggu dan menolak jam bentrok. Pilih menu tiga titik untuk mengedit atau menghapus kelas.
+- **Tugas** menyediakan pencarian, filter status, dan kotak centang untuk menyelesaikan atau membuka kembali tugas.
+- **Kalender** menampilkan kelas dan tenggat pada tanggal yang dipilih. Ikon bulan atau matahari mengganti tema tampilan.
+
+Setiap akun mempunyai jadwal dan tugas sendiri. Data demo tetap terpisah. Gunakan menu profil untuk keluar. Server hanya menerima koneksi dari komputer yang menjalankannya. Tekan **Ctrl+C** di terminal untuk menghentikannya. Untuk membuka kembali web, jalankan `python web/app.py`.
 
 ### Versi desktop
 
@@ -42,7 +62,7 @@ python agenda_maba.py
 | `5` | Tandai tugas selesai. Periksa nomor tugas sebelum menekan Enter karena perubahan langsung tersimpan tanpa konfirmasi tambahan. |
 | `0` | Keluar dari aplikasi. |
 
-Kedua versi menggunakan jam lokal 24 jam dengan dua digit untuk jam dan menit. Ketik `08:05` untuk pukul delapan lewat lima menit. Aplikasi menolak `8:5`, `08.05`, dan `24:00`. Rentang yang diterima adalah `00:00` hingga `23:59`.
+Ketiga versi menggunakan jam lokal 24 jam dengan dua digit untuk jam dan menit. Ketik `08:05` untuk pukul delapan lewat lima menit. Aplikasi menolak `8:5`, `08.05`, dan `24:00`. Rentang yang diterima adalah `00:00` hingga `23:59`. Kolom jam di web mengikuti tampilan waktu browser.
 
 ## Contoh uji bentrok jadwal
 
@@ -58,7 +78,13 @@ Untuk memeriksa penyimpanan, tutup aplikasi desktop, jalankan versi terminal, la
 
 ## Penyimpanan dan pencadangan
 
-Kedua versi menggunakan berkas **`data_agenda/agenda.json`** di dalam folder proyek. Aplikasi membuat berkas ini saat pertama kali menyimpan jadwal atau tugas. Setiap salinan proyek memiliki agenda lokal sendiri.
+### Web
+
+Flask menyimpan akun dan agenda di **`web/instance/agenda.sqlite3`**. Server menyimpan hash password dan menggunakan `web/instance/secret.key` untuk menandatangani sesi. Git mengabaikan seluruh folder ini. Untuk membuat cadangan, hentikan server dan salin database ke tempat pribadi yang aman. Jangan bagikan database atau kunci sesi. Web tidak menyinkronkan data dengan desktop, terminal, atau salinan lain dari GitHub.
+
+### Desktop dan terminal
+
+Kedua versi ini menggunakan berkas **`data_agenda/agenda.json`** di dalam folder proyek. Aplikasi membuat berkas ini saat pertama kali menyimpan jadwal atau tugas. Setiap salinan proyek memiliki agenda lokal sendiri.
 
 - **Mencadangkan data** — Salin `agenda.json` ke lokasi lain. Git mengabaikan folder `data_agenda/`, jadi mengunduh ulang repositori tidak akan memulihkan agenda pribadi.
 - **Memulihkan data** — Tutup kedua versi aplikasi. Simpan salinan data saat ini jika masih diperlukan, lalu letakkan berkas cadangan di `data_agenda/agenda.json` dan buka kembali aplikasi.
@@ -71,17 +97,21 @@ Kedua versi menggunakan berkas **`data_agenda/agenda.json`** di dalam folder pro
 | --- | --- |
 | [`agenda_maba.py`](agenda_maba.py) | Kelas inti, validasi jadwal, penyimpanan JSON, dan menu terminal. |
 | [`agenda_ui.py`](agenda_ui.py) | Antarmuka Tkinter dengan jendela utama, panel daftar, formulir, dan kalender. |
+| [`web/app.py`](web/app.py) | Server Flask, pendaftaran, login, sesi, dan API agenda. |
+| [`web/model.py`](web/model.py) | Penyimpanan SQLite per akun dengan validasi jadwal dan tugas dari `agenda_maba.py`. |
+| [`web/templates/`](web/templates/) dan [`web/static/`](web/static/) | HTML, CSS, JavaScript, ilustrasi, [ikon Lucide](web/static/lucide-license.txt), dan [font Plus Jakarta Sans](web/static/font-license.txt). |
+| [`web/test_web.py`](web/test_web.py) | Tes akun, pemisahan data, jadwal, dan tugas. |
 | [`test_agenda.py`](test_agenda.py) | Uji otomatis untuk format jam dan pembacaan berkas jadwal. |
 | [`diagram_agenda.puml`](diagram_agenda.puml) | Diagram kelas dan diagram *use case* dalam format PlantUML. |
 | [`.gitignore`](.gitignore) | Aturan Git untuk mengabaikan data agenda pribadi dan berkas sementara Python. |
 
 ## Pengujian otomatis
 
-Jalankan `python -m unittest -v test_agenda` dari folder proyek. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
+Jalankan `python -m unittest -v test_agenda` untuk lima tes program awal. Setelah memasang Flask, jalankan `python -m unittest discover -v` untuk menjalankan semua tes termasuk enam tes web. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
 
 ## Penerapan konsep PBO
 
-Kelas `Agenda` mengelola daftar objek `JadwalKuliah` dan `Tugas`. Kedua antarmuka menggunakan kelas ini sehingga aturan bentrok dan penyimpanannya sama.
+Kelas `Agenda` mengelola objek `JadwalKuliah` dan `Tugas` untuk desktop dan terminal. Kelas `AgendaWeb` menggunakan dua kelas kegiatan yang sama, termasuk metode `bentrok()`, lalu menyimpan perubahan sesuai pemilik akun di SQLite.
 
 | Konsep | Contoh dalam program |
 | --- | --- |
