@@ -1,0 +1,14 @@
+**
+!agenda_maba.py
+!web/
+!web/requirements.txt
+!web/__init__.py
+!web/app.py
+!web/model.py
+!web/static/
+!web/static/**
+!web/templates/
+!web/templates/**
+web/instance/
+**/*.sqlite3*
+**/secret.key

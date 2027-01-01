@@ -19,7 +19,7 @@ cd PEBEO
 
 Jika folder proyek sudah terbuka di VS Code, pilih **Terminal → New Terminal**. Jalankan perintah dari folder utama yang memuat `agenda_maba.py` dan subfolder `web/`.
 
-### Versi web
+### Versi web lokal
 
 ![Halaman masuk Agenda Maba dengan pilihan untuk membuat akun](web/pratinjau.png)
 
@@ -39,7 +39,21 @@ Buka [Agenda Maba di browser](http://127.0.0.1:5050). Jika belum masuk, isi user
 
 Setiap akun mempunyai jadwal dan tugas sendiri. Selama sesi aktif, membuka ulang web akan menampilkan agenda. Untuk kembali ke halaman login, klik foto profil di kanan atas lalu pilih **Keluar**. Jadwal dan tugas tetap tersimpan.
 
-Server hanya menerima koneksi dari komputer yang menjalankannya. Tekan **Ctrl+C** di terminal untuk menghentikannya. Untuk membuka kembali web, jalankan `python web/app.py`.
+Server lokal hanya menerima koneksi dari komputer yang menjalankannya. Tekan **Ctrl+C** di terminal untuk menghentikannya. Untuk membuka kembali web, jalankan `python web/app.py`. Agar teman bisa mengaksesnya lewat internet, ikuti [panduan Railway](#hosting-di-railway).
+
+### Hosting di Railway
+
+1. Di [Railway](https://railway.com/), buat proyek dengan **Deploy from GitHub Repo**. Pilih `xyerakovalskia/PEBEO`, cabang `main`. Biarkan **Root Directory** di akar repositori karena web memerlukan `agenda_maba.py`.
+2. Pasang **Volume** pada layanan web dengan **Mount Path** `/data`. Pakai satu replika. Railway mengisi `RAILWAY_VOLUME_MOUNT_PATH` otomatis. Jangan mengisinya secara manual. Jika deploy pertama sudah berjalan tanpa volume, pasang volume lalu deploy ulang.
+3. Di **Settings**, isi **Healthcheck Path** dengan `/healthz`. Biarkan **Start Command** kosong agar Railway memakai [Dockerfile](Dockerfile). Waitress mendengarkan port yang diberikan Railway melalui `PORT`.
+4. Terapkan perubahan dan tunggu sampai layanan aktif. Di **Settings → Networking**, klik **Generate Domain**. Buka alamat HTTPS yang dihasilkan. Alamat `/healthz` harus menampilkan `{"status":"ok"}`.
+5. Sebelum membagikan tautan, aktifkan jadwal **Daily** di tab **Backups** dan pastikan cadangan pertama berhasil. Buat akun uji, simpan satu jadwal dan satu tugas, lalu deploy ulang dengan volume yang sama. Masuk dari perangkat lain dan periksa kedua data itu.
+
+**Data online terpisah dari laptop.** Volume baru dimulai dengan agenda kosong. Siapa pun yang mendapat tautan dapat mendaftar. Untuk membuka agenda yang sama di HP dan laptop, gunakan alamat Railway dan akun yang sama pada kedua perangkat.
+
+**Jika deploy gagal dengan pesan “Pasang Railway Volume”**, periksa apakah volume sudah terhubung ke layanan web pada environment yang benar. Jika sebelumnya sudah ada data, hubungkan kembali volume lama. Membuat volume baru akan membuka database kosong.
+
+Panduan resmi tersedia untuk [Dockerfile](https://docs.railway.com/builds/dockerfiles), [volume](https://docs.railway.com/volumes), [healthcheck](https://docs.railway.com/deployments/healthchecks), dan [domain publik](https://docs.railway.com/networking/public-networking).
 
 ### Versi desktop
 
@@ -80,7 +94,15 @@ Untuk memeriksa penyimpanan, tutup aplikasi desktop, jalankan versi terminal, la
 
 ## Penyimpanan dan pencadangan
 
-### Web
+### Web di Railway
+
+Dengan mount path `/data`, akun, jadwal, dan tugas tersimpan di `/data/agenda.sqlite3`. Kunci sesi ada di `/data/secret.key`. Pertahankan volume yang sama setiap kali memperbarui kode. GitHub menyimpan kode aplikasi, sehingga mengunduh ulang proyek tidak memulihkan data akun.
+
+- Buat cadangan manual sebelum mengubah struktur database. Periksa jadwal, batas penyimpanan, dan biaya di Railway.
+- Untuk memeriksa cadangan, buka **Backups**, pilih cadangan berdasarkan waktu, lalu pilih **Restore into new service** bila tersedia. Periksa datanya dahulu. Pemulihan langsung ke layanan utama bisa mengembalikan agenda ke kondisi sebelum perubahan terbaru.
+- Jangan hapus volume lama sebelum salinan terverifikasi. Jangan unggah database atau kunci sesi ke GitHub. Lihat [panduan pencadangan dan pemulihan Railway](https://docs.railway.com/volumes/backups).
+
+### Web lokal
 
 Flask menyimpan akun dan agenda di **`web/instance/agenda.sqlite3`**. Server menyimpan hash password dan menggunakan `web/instance/secret.key` untuk menandatangani sesi. Git mengabaikan seluruh folder ini. Untuk membuat cadangan, hentikan server dan salin database ke tempat pribadi yang aman. Jangan bagikan database atau kunci sesi. Web tidak menyinkronkan data dengan desktop, terminal, atau salinan lain dari GitHub.
 
@@ -103,13 +125,17 @@ Kedua versi ini menggunakan berkas **`data_agenda/agenda.json`** di dalam folder
 | [`web/model.py`](web/model.py) | Penyimpanan SQLite per akun dengan validasi jadwal dan tugas dari `agenda_maba.py`. |
 | [`web/templates/`](web/templates/) dan [`web/static/`](web/static/) | HTML, CSS, JavaScript, ilustrasi, [ikon Lucide](web/static/lucide-license.txt), dan [font Plus Jakarta Sans](web/static/font-license.txt). |
 | [`web/test_web.py`](web/test_web.py) | Tes akun, pemisahan data, jadwal, dan tugas. |
+| [`Dockerfile`](Dockerfile) dan [`.dockerignore`](.dockerignore) | Server produksi Waitress dan pemilihan berkas yang masuk ke image. |
+| [`web/cek_railway.py`](web/cek_railway.py) | Simulasi volume dan mulai ulang untuk menguji konfigurasi hosting. |
 | [`test_agenda.py`](test_agenda.py) | Uji otomatis untuk format jam dan pembacaan berkas jadwal. |
 | [`diagram_agenda.puml`](diagram_agenda.puml) | Diagram kelas dan diagram *use case* dalam format PlantUML. |
 | [`.gitignore`](.gitignore) | Aturan Git untuk mengabaikan data agenda pribadi dan berkas sementara Python. |
 
 ## Pengujian otomatis
 
-Jalankan `python -m unittest -v test_agenda` untuk lima tes program awal. Setelah memasang Flask, jalankan `python -m unittest discover -v` untuk menjalankan semua tes termasuk tujuh tes web. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
+Jalankan `python -m unittest -v test_agenda` untuk lima tes program awal. Setelah memasang Flask, jalankan `python -m unittest discover -v` untuk menjalankan 12 tes aplikasi, termasuk tujuh tes web. Pengujian memakai folder sementara sehingga data agenda pribadi tetap aman.
+
+Jalankan `python -m web.cek_railway` secara terpisah untuk tiga tes hosting. Tes memeriksa penolakan startup tanpa volume, penyimpanan akun dan agenda setelah mulai ulang, serta respons `/healthz` saat database hilang. Tes ini menggunakan folder sementara dan tidak membutuhkan akun Railway.
 
 ## Penerapan konsep PBO
 

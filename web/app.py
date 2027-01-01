@@ -33,24 +33,53 @@ CREATE INDEX IF NOT EXISTS idx_tugas ON tugas(pemilik,tenggat);
 """
 
 
+def lokasi_data(folder=None):
+    if folder is not None:
+        path = Path(folder)
+        path.mkdir(exist_ok=True, parents=True)
+        return path
+
+    # Railway memasang volume saat aplikasi berjalan, bukan saat image dibuat.
+    mount = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH")
+    if mount:
+        path = Path(mount)
+        if not path.is_absolute() or not path.is_dir():
+            raise RuntimeError("Lokasi Railway Volume tidak tersedia. Periksa mount path di Railway.")
+        return path
+    if (os.environ.get("AGENDA_REQUIRE_VOLUME") == "1" or os.environ.get("RAILWAY_SERVICE_ID")
+            or os.environ.get("RAILWAY_PROJECT_ID")):
+        raise RuntimeError("Pasang Railway Volume di /data sebelum menjalankan Agenda Maba.")
+    path = Path(__file__).resolve().parent / "instance"
+    path.mkdir(exist_ok=True, parents=True)
+    return path
+
+
 def create_app(folder=None):
-    root = Path(folder) if folder else Path(__file__).resolve().parent / "instance"
-    root.mkdir(exist_ok=True, parents=True)
+    root = lokasi_data(folder)
     key = root / "secret.key"
-    if not key.exists():
-        with key.open("xb") as f:
-            f.write(secrets.token_bytes(32))
-    app = Flask(__name__)
-    app.config.update(SECRET_KEY=key.read_bytes(), SESSION_COOKIE_NAME="agenda_maba_web",
-                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                      MAX_CONTENT_LENGTH=16_384, PERMANENT_SESSION_LIFETIME=timedelta(days=30))
     path = root / "agenda.sqlite3"
+    # Volume yang sudah dipakai tidak boleh diam-diam memulai agenda kosong.
+    if folder is None and os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") and key.exists():
+        if not path.is_file() or path.stat().st_size == 0:
+            raise RuntimeError("Database agenda hilang atau kosong. Periksa volume dan pulihkan cadangan.")
+    database_uri = path.resolve().as_uri() + "?mode=rw"
     db = sqlite3.connect(path)
     try:
         db.executescript(SKEMA)
     finally:
         db.close()
 
+    if not key.exists():
+        with key.open("xb") as f:
+            f.write(secrets.token_bytes(32))
+    secret = key.read_bytes()
+    if len(secret) != 32:
+        raise RuntimeError("Kunci sesi tidak valid. Periksa secret.key pada penyimpanan agenda.")
+    app = Flask(__name__)
+    app.config.update(SECRET_KEY=secret, SESSION_COOKIE_NAME="agenda_maba_web",
+                      SESSION_COOKIE_SECURE=bool(os.environ.get("RAILWAY_SERVICE_ID")),
+                      SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      MAX_CONTENT_LENGTH=16_384, PERMANENT_SESSION_LIFETIME=timedelta(days=30))
     @app.before_request
     def connect():
         if request.path.startswith("/api/"):
@@ -58,11 +87,14 @@ def create_app(folder=None):
                 return jsonify(error="Permintaan tidak valid."), 403
             if not isinstance(request.get_json(silent=True), dict):
                 return jsonify(error="Data tidak valid."), 400
-        elif request.path != "/":
+        elif request.path not in ("/", "/healthz"):
             return
-        g.db = sqlite3.connect(path, timeout=5)
+        # Jangan membuat basis data kosong jika berkas hilang saat server aktif.
+        g.db = sqlite3.connect(database_uri, uri=True, timeout=5)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys=ON")
+        if request.path == "/healthz":
+            return
         g.user = current()
         if not g.user:
             if session:
@@ -82,7 +114,7 @@ def create_app(folder=None):
             "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.path == "/" or request.path.startswith("/api/"):
+        if request.path in ("/", "/healthz") or request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -97,6 +129,12 @@ def create_app(folder=None):
     @app.get("/")
     def index():
         return render_template("index.html", user=g.user)
+
+    @app.get("/healthz")
+    def health():
+        for tabel in ("akun", "jadwal", "tugas"):
+            g.db.execute(f"SELECT 1 FROM {tabel} LIMIT 1").fetchone()
+        return jsonify(status="ok")
 
     def current():
         # Sesi lama tanpa akun terdaftar tidak boleh mengakses agenda.

@@ -224,3 +224,8 @@ __marimo__/
 
 # Jadwal dan tugas pribadi Agenda Maba
 /data_agenda/
+
+# Data dan cadangan pribadi versi web
+*.sqlite3
+*.sqlite3-*
+secret.key
